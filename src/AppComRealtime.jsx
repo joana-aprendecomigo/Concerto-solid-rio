@@ -17,7 +17,6 @@ import { ouvirAlteracoes } from "./lib/realtime.js";
  *  · Espera por uma pausa na atividade do próprio utilizador.
  */
 export default function AppComRealtime() {
-  const [versao, setVersao] = useState(0);
   const [aviso, setAviso] = useState(null);
   const pendente = useRef(false);
 
@@ -112,7 +111,7 @@ export default function AppComRealtime() {
     // o eco das nossas próprias gravações chega fora da janela de proteção e
     // cada remontagem provocava gravações novas, que provocavam outra
     // remontagem: a aplicação ficava a piscar sem parar.
-    const INTERVALO_MINIMO_MS = 60000;
+    const INTERVALO_MINIMO_MS = 10000;
     let ultimaRemontagem = 0;
 
     let timer = null;
@@ -126,7 +125,9 @@ export default function AppComRealtime() {
         }
         pendente.current = false;
         ultimaRemontagem = Date.now();
-        setVersao((v) => v + 1);
+        // Atualiza os dados em segundo plano, sem recriar a aplicação: recriá-la
+        // escondia o ecrã por instantes, o que se via como a plataforma a piscar.
+        window.dispatchEvent(new CustomEvent("concerto:atualizar"));
       }, 1500);
     };
 
@@ -184,7 +185,7 @@ export default function AppComRealtime() {
           </button>
         </div>
       )}
-      <App key={versao} />
+      <App />
     </>
   );
 }
