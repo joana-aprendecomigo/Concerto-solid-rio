@@ -2956,6 +2956,8 @@ function ArtistasModule({ artists, persistArtists, user, members, registerMember
           existingList={listaCompleta}
           onClose={() => setModal(null)}
           onImportar={importarArtistas}
+          membros={members || []}
+          podeAtribuir={!soLeitura && isLider(user)}
           rotuloTipo="artistas"
         />
       )}
@@ -3880,6 +3882,8 @@ function EspacosModule({ spaces, persistSpaces, user, members, registerMember, s
           existingList={listaCompleta}
           onClose={() => setModal(null)}
           onImportar={importarEspacos}
+          membros={members || []}
+          podeAtribuir={!soLeitura && isLider(user)}
           rotuloTipo="espaços"
         />
       )}
@@ -4796,6 +4800,8 @@ function ParceirosModule({ partners, persistPartners, user, members, registerMem
           existingList={listaCompleta}
           onClose={() => setModal(null)}
           onImportar={importarParceiros}
+          membros={members || []}
+          podeAtribuir={!soLeitura && isLider(user)}
           rotuloTipo="parceiros"
         />
       )}
@@ -6610,6 +6616,7 @@ const CAMPOS_COMUNS = [
   { key: "pessoaContacto", cabecalho: "Pessoa de contacto", rotulos: ["pessoa de contacto", "pessoa contacto", "contacto"] },
   { key: "email", cabecalho: "Email", rotulos: ["email", "e-mail"] },
   { key: "telefone", cabecalho: "Telefone", rotulos: ["telefone", "telemóvel"] },
+  { key: "responsavel", cabecalho: "Responsável", rotulos: ["responsável", "responsavel"] },
   { key: "observacoes", cabecalho: "Observações", rotulos: ["observações", "observacoes", "notas"] },
 ];
 
@@ -6636,7 +6643,7 @@ const descarregarModeloExcel = (tipo, rotuloTipo) => {
 // que a exportação já produz. Em ambos os casos há pré-visualização e aviso
 // de duplicados antes de confirmar — nada é gravado sem o utilizador ver
 // exatamente o que vai entrar.
-function ModalImportarContactos({ tipo, blank, existingList, onClose, onImportar, rotuloTipo }) {
+function ModalImportarContactos({ tipo, blank, existingList, onClose, onImportar, rotuloTipo, membros = [], podeAtribuir = false }) {
   const [modo, setModo] = useState("colar"); // 'colar' | 'excel'
   const [textoColado, setTextoColado] = useState("");
   const [ficheiroNome, setFicheiroNome] = useState("");
@@ -6653,16 +6660,44 @@ function ModalImportarContactos({ tipo, blank, existingList, onClose, onImportar
     // contactos idênticos de uma só vez.
     const vistosNoLote = new Set();
     const preparadas = [];
-    registos.forEach((dados) => {
+    registos.forEach((dadosOriginais) => {
+      let dados = dadosOriginais;
       const nome = (dados.nome || "").trim();
       if (!nome) return;
       const chave = normNome(nome);
       const duplicadoNoLote = vistosNoLote.has(chave);
       vistosNoLote.add(chave);
       const duplicadoExistente = !duplicadoNoLote && encontrarDuplicadoPorNome(existingList, nome, null);
+
+      // Responsável: tem de ser um membro da equipa. Só os líderes podem
+      // atribuir ao criar (a base de dados recusa o contacto inteiro se um
+      // membro tentar), por isso para os restantes a coluna é ignorada.
+      let avisoResponsavel = null;
+      const pedido = (dados.responsavel || "").trim();
+      if (pedido) {
+        if (!podeAtribuir) {
+          dados = { ...dados, responsavel: "" };
+          avisoResponsavel = "responsável ignorado (só líderes atribuem)";
+        } else {
+          const chaveResp = normNome(pedido);
+          const exato = membros.find((m) => normNome(m) === chaveResp);
+          const porPrefixo = membros.filter((m) => normNome(m).startsWith(chaveResp));
+          const encontrado = exato || (porPrefixo.length === 1 ? porPrefixo[0] : null);
+          if (encontrado) {
+            dados = { ...dados, responsavel: encontrado };
+          } else {
+            dados = { ...dados, responsavel: "" };
+            avisoResponsavel = porPrefixo.length > 1
+              ? `responsável "${pedido}" é ambíguo, ficou por atribuir`
+              : `responsável "${pedido}" não existe na equipa, ficou por atribuir`;
+          }
+        }
+      }
+
       preparadas.push({
         dados: { ...blank(), ...dados, nome },
         duplicado: duplicadoNoLote ? "repetido nesta lista" : duplicadoExistente ? `já existe: "${duplicadoExistente.nome}"` : null,
+        avisoResponsavel,
       });
     });
     setLinhas(preparadas);
@@ -6792,7 +6827,7 @@ function ModalImportarContactos({ tipo, blank, existingList, onClose, onImportar
             </button>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginTop: 10 }}>
               <div style={{ fontSize: 12, color: C.inkSoft, lineHeight: 1.5 }}>
-                Usa as mesmas colunas do "Exportar Excel" desta lista — a coluna "Nome" é obrigatória, as restantes são opcionais.
+                Usa as mesmas colunas do "Exportar Excel" desta lista — a coluna "Nome" é obrigatória, as restantes são opcionais. A coluna "Responsável" atribui o contacto a um membro da equipa (só líderes).
               </div>
               <button
                 type="button"
@@ -6837,6 +6872,8 @@ function ModalImportarContactos({ tipo, blank, existingList, onClose, onImportar
                   {l.duplicado ? <AlertTriangle size={12} color={C.amber} style={{ flexShrink: 0 }} /> : <CheckCircle2 size={12} color={C.green} style={{ flexShrink: 0 }} />}
                   <span style={{ fontWeight: 600, color: C.ink, flexShrink: 0 }}>{l.dados.nome}</span>
                   {l.duplicado && <span style={{ color: C.amber, fontSize: 11.5 }}>— {l.duplicado}</span>}
+                  {!l.duplicado && l.dados.responsavel && <span style={{ color: C.inkSoft, fontSize: 11.5 }}>→ {l.dados.responsavel}</span>}
+                  {!l.duplicado && l.avisoResponsavel && <span style={{ color: C.amber, fontSize: 11.5 }}>— {l.avisoResponsavel}</span>}
                 </div>
               ))}
             </div>
