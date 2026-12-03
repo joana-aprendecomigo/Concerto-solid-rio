@@ -947,9 +947,25 @@ export default function App() {
   // efeito visual do que uma base de dados genuinamente vazia: todos os
   // indicadores a zero, sem nenhuma indicação de que algo tinha corrido mal.
   const carregarDados = async () => {
+    // Limite de tempo por leitura. Sem ele, uma base de dados lenta ou parada
+    // deixava a plataforma para sempre em "A preparar a plataforma…", sem
+    // mensagem nem forma de tentar outra vez. Com ele, o ecrã de erro aparece
+    // e o botão "Tentar novamente" fica disponível.
+    const LIMITE_LEITURA_MS = 25000;
     const ler = async (chave) => {
-      const r = await window.storage.get(chave, true);
-      return r && r.value ? JSON.parse(r.value) : [];
+      let temporizador;
+      const limite = new Promise((_, rejeitar) => {
+        temporizador = setTimeout(
+          () => rejeitar(new Error("A base de dados demorou demasiado a responder")),
+          LIMITE_LEITURA_MS
+        );
+      });
+      try {
+        const r = await Promise.race([window.storage.get(chave, true), limite]);
+        return r && r.value ? JSON.parse(r.value) : [];
+      } finally {
+        clearTimeout(temporizador);
+      }
     };
 
     const resultados = await Promise.allSettled([
