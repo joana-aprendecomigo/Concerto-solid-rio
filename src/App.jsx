@@ -946,7 +946,12 @@ export default function App() {
   // distinção, uma falha de rede a meio do arranque tinha exatamente o mesmo
   // efeito visual do que uma base de dados genuinamente vazia: todos os
   // indicadores a zero, sem nenhuma indicação de que algo tinha corrido mal.
-  const carregarDados = async () => {
+  // `silencioso`: atualização em segundo plano pedida pelo Realtime quando um
+  // colega altera dados. Só troca os dados no ecrã: não mexe em `booted` (para
+  // a plataforma não desaparecer e voltar a aparecer, que era o "piscar"), não
+  // grava dados de semente nem volta a sincronizar tarefas (para não gerar
+  // gravações novas, e com elas mais avisos).
+  const carregarDados = async ({ silencioso = false } = {}) => {
     // Limite de tempo por leitura. Sem ele, uma base de dados lenta ou parada
     // deixava a plataforma para sempre em "A preparar a plataforma…", sem
     // mensagem nem forma de tentar outra vez. Com ele, o ecrã de erro aparece
@@ -1011,6 +1016,8 @@ export default function App() {
     setTasks(tarefas);
     tasksRef.current = tarefas;
 
+    if (silencioso) return;
+
     setBooted(true);
     setErroCarregamento(null);
 
@@ -1031,6 +1038,23 @@ export default function App() {
     await syncContactTasks("espaco", espacos);
     await syncContactTasks("parceiro", parceirosLidos);
   };
+
+  // Atualização silenciosa pedida pelo Realtime (ver AppComRealtime). Usa uma
+  // ref para chamar sempre a versão mais recente da função sem voltar a
+  // registar o ouvinte a cada render. Se a leitura falhar, mantém-se o que já
+  // está no ecrã: um erro numa atualização em segundo plano não deve esconder
+  // a plataforma.
+  const carregarRef = useRef(carregarDados);
+  carregarRef.current = carregarDados;
+  useEffect(() => {
+    const aoAtualizar = () => {
+      carregarRef.current({ silencioso: true }).catch((e) => {
+        console.warn("[Concerto] Atualização em segundo plano falhou", e);
+      });
+    };
+    window.addEventListener("concerto:atualizar", aoAtualizar);
+    return () => window.removeEventListener("concerto:atualizar", aoAtualizar);
+  }, []);
 
   useEffect(() => {
     carregarDados().catch((e) => {
