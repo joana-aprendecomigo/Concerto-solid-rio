@@ -55,9 +55,15 @@ if ("serviceWorker" in navigator) {
     // Quando o SW novo assume o controlo, recarrega para usar o código novo
     // de imediato — sem isto, a página continuava a correr o JavaScript
     // antigo até ao próximo carregamento manual.
+    //
+    // Só recarrega quando já havia um service worker a controlar a página, ou
+    // seja, numa atualização. Na primeira visita (ou depois de limpar os dados
+    // do site) o novo service worker também assume o controlo e dispara este
+    // evento, e recarregar aí fazia a plataforma arrancar duas vezes seguidas.
+    const tinhaControlador = Boolean(navigator.serviceWorker.controller);
     let jaRecarregou = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (jaRecarregou) return;
+      if (!tinhaControlador || jaRecarregou) return;
       jaRecarregou = true;
       window.location.reload();
     });
