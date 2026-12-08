@@ -1571,6 +1571,17 @@ export default function App() {
     await setTaskEstado(task, novoEstado);
   };
 
+  // Um único ecrã de espera para as duas fases do arranque (carregar os dados e
+  // confirmar a sessão). Antes eram dois ecrãs diferentes: um com texto e outro
+  // só com o fundo, e a passagem de um para o outro fazia o texto aparecer e
+  // desaparecer mesmo antes de a plataforma abrir, que se via como piscar.
+  const ecraEspera = (
+    <div style={{ position: "relative", background: C.gradient, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Inter, sans-serif", color: "rgba(255,255,255,0.75)", fontSize: 14 }}>
+      <style>{FONTS}</style>
+      {mostrarEspera && "A preparar a plataforma…"}
+    </div>
+  );
+
   if (!booted) {
     // Falha real a carregar os dados: nunca se mostra a plataforma com tudo
     // a zero como se fosse o estado normal — mostra-se o motivo e a forma de
@@ -1603,23 +1614,14 @@ export default function App() {
     // O ecrã de espera só aparece se o carregamento demorar mais de meio
     // segundo (ver `mostrarEspera`). Num carregamento rápido mostra-se apenas o
     // fundo do ecrã de entrada, evitando um lampejo de texto entre dois ecrãs.
-    return (
-      <div style={{ position: "relative", background: C.gradient, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Inter, sans-serif", color: "rgba(255,255,255,0.75)", fontSize: 14 }}>
-        <style>{FONTS}</style>
-        {mostrarEspera && "A preparar a plataforma…"}
-      </div>
-    );
+    return ecraEspera;
   }
 
   // Enquanto não se sabe se há sessão, mostra o mesmo fundo do ecrã de entrada
   // — sem isto, quem já tinha sessão via o ecrã de entrada a piscar antes de
   // ser reconhecido.
   if (!sessaoVerificada) {
-    return (
-      <div style={{ background: C.gradient, minHeight: "100vh" }}>
-        <style>{FONTS}</style>
-      </div>
-    );
+    return ecraEspera;
   }
 
   // Sessão do Supabase válida, mas não foi possível confirmar quem é a
